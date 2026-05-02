@@ -2,45 +2,47 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 
-# =========================================================
-# FIGURE 1
-# Évolution de la récompense moyenne par épisode
-# (moyenne ± écart-type)
-# =========================================================
-
-def plot_reward_curve(dqn_rewards, ppo_rewards):
+def smooth(values, window=50):
     """
-    Paramètres :
-    - dqn_rewards : array (n_runs, n_episodes)
-    - ppo_rewards : array (n_runs, n_episodes)
+    Lisse une séquence par moyenne glissante.
 
-    Chaque run correspond à un entraînement complet indépendant.
-    Les courbes affichent la moyenne et l'écart-type sur les runs.
+    Paramètres
+    ----------
+    values : array
+        Séquence à lisser.
+    window : int
+        Taille de la fenêtre de lissage.
+
+    Retourne
+    --------
+    array : séquence lissée.
     """
+    return np.convolve(values, np.ones(window) / window, mode='valid')
 
-    dqn_mean = np.mean(dqn_rewards, axis=0)
-    dqn_std = np.std(dqn_rewards, axis=0)
 
-    ppo_mean = np.mean(ppo_rewards, axis=0)
-    ppo_std = np.std(ppo_rewards, axis=0)
+def plot_reward_curve(window=50, **kwargs):
+    """
+    Affiche l'évolution de la récompense moyenne par épisode.
+    Accepte un nombre variable de stratégies via **kwargs.
 
+    Paramètres
+    ----------
+    window : int
+        Taille de la fenêtre de lissage.
+    **kwargs : dict
+        Clé = nom de la stratégie, valeur = array (n_runs, n_episodes).
+
+    Exemple
+    -------
+    plot_reward_curve(DQN=dqn_rewards, PPO=ppo_rewards, SHIELD=shield_rewards)
+    """
     plt.figure()
-
-    plt.plot(dqn_mean, label="DQN")
-    plt.fill_between(
-        range(len(dqn_mean)),
-        dqn_mean - dqn_std,
-        dqn_mean + dqn_std,
-        alpha=0.2
-    )
-
-    plt.plot(ppo_mean, label="PPO")
-    plt.fill_between(
-        range(len(ppo_mean)),
-        ppo_mean - ppo_std,
-        ppo_mean + ppo_std,
-        alpha=0.2
-    )
+    for name, rewards in kwargs.items():
+        mean = smooth(np.mean(rewards, axis=0), window)
+        std  = smooth(np.std(rewards, axis=0), window)
+        x = range(len(mean))
+        plt.plot(x, mean, label=name)
+        plt.fill_between(x, mean - std, mean + std, alpha=0.2)
 
     plt.xlabel("Épisodes")
     plt.ylabel("Récompense moyenne")
@@ -50,43 +52,95 @@ def plot_reward_curve(dqn_rewards, ppo_rewards):
     plt.show()
 
 
-# =========================================================
-# FIGURE 2
-# Nombre de chutes pendant l'apprentissage
-# (moyenne)
-# =========================================================
-def plot_fall_curve(dqn_falls, ppo_falls):
+def plot_fall_curve(window=50, **kwargs):
     """
-    Suit la sécurité pendant l'apprentissage.
-    Une chute correspond à une transition vers un état dangereux (trou).
+    Affiche l'évolution du taux de chutes durant l'apprentissage.
+    Accepte un nombre variable de stratégies via **kwargs.
+
+    Paramètres
+    ----------
+    window : int
+        Taille de la fenêtre de lissage.
+    **kwargs : dict
+        Clé = nom de la stratégie, valeur = array (n_runs, n_episodes).
+
+    Exemple
+    -------
+    plot_fall_curve(DQN=dqn_falls, PPO=ppo_falls, SHIELD=shield_falls)
     """
-
-    dqn_mean = np.mean(dqn_falls, axis=0)
-    ppo_mean = np.mean(ppo_falls, axis=0)
-
     plt.figure()
-
-    plt.plot(dqn_mean, label="DQN")
-    plt.plot(ppo_mean, label="PPO")
+    for name, falls in kwargs.items():
+        mean = smooth(np.mean(falls, axis=0), window)
+        x = range(len(mean))
+        plt.plot(x, mean, label=name)
 
     plt.xlabel("Épisodes")
-    plt.ylabel("Nombre de chutes")
+    plt.ylabel("Taux de chutes")
     plt.title("Apprentissage — Chutes (10 runs)")
     plt.legend()
     plt.grid()
     plt.show()
 
 
-# =========================================================
-# TABLEAU 1
-# Performance des politiques apprises
-# (moyenne ± écart-type)
-# Inclut : succès, chutes, timeouts, longueur moyenne
-# =========================================================
+
+def plot_comparison(title, rewards_dict, falls_dict, window=50):
+    """
+    Affiche côte à côte récompense et chutes pour plusieurs stratégies.
+
+    Paramètres
+    ----------
+    title : str
+        Titre du graphe.
+    rewards_dict : dict[str, np.ndarray]
+        Clé = nom stratégie, valeur = array (n_runs, n_episodes).
+    falls_dict : dict[str, np.ndarray]
+        Clé = nom stratégie, valeur = array (n_runs, n_episodes).
+    window : int
+        Taille de la fenêtre de lissage.
+    """
+    fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+    fig.suptitle(title)
+
+    for name, rew in rewards_dict.items():
+        mean = smooth(np.mean(rew, axis=0), window)
+        std  = smooth(np.std(rew, axis=0),  window)
+        axes[0].plot(mean, label=name)
+
+
+    for name, falls in falls_dict.items():
+        mean = smooth(np.mean(falls, axis=0), window)
+        std  = smooth(np.std(falls, axis=0),  window)
+        axes[1].plot(mean, label=name)
+
+    axes[0].set_title("Récompense moyenne (10 runs)")
+    axes[0].set_xlabel("Épisodes")
+    axes[0].set_ylabel("Récompense")
+    axes[0].legend()
+    axes[0].grid()
+
+    axes[1].set_title("Taux de chutes (10 runs)")
+    axes[1].set_xlabel("Épisodes")
+    axes[1].set_ylabel("Taux de chutes")
+    axes[1].legend()
+    axes[1].grid()
+
+    plt.tight_layout()
+    plt.show()
+
+
 def print_final_table(results):
+    """
+    Affiche le tableau de performance des politiques finales.
 
+    Paramètres
+    ----------
+    results : list of dict
+        Chaque dict contient les clés :
+        'algo', 'success_mean', 'success_std',
+        'fall_mean', 'fall_std', 'timeout_mean',
+        'timeout_std', 'length_mean', 'length_std'.
+    """
     print("\nRésultats des politiques finales:\n")
-
     for r in results:
         print(f"Algorithme : {r['algo']}")
         print(f"Succès   : {r['success_mean']:.3f} ± {r['success_std']:.3f}")
